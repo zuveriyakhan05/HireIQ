@@ -6,6 +6,7 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
+import crypto from "crypto";
 import dotenv from "dotenv";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createServer as createViteServer } from "vite";
@@ -19,13 +20,27 @@ const PORT = 3000;
 app.use(express.json());
 
 // Set up data directory for JSON persistence
-const DATA_DIR = path.join(process.cwd(), "data");
+// Store data outside the src tree so Vite's file watcher never picks up writes
+// and causes infinite page reloads.
+const DATA_DIR = path.join(process.cwd(), ".data");
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
+// Migrate any existing data/sessions.json → .data/ on first run
+const legacyDir = path.join(process.cwd(), "data");
+for (const file of ["sessions.json", "templates.json", "users.json", "tokens.json"]) {
+  const legacy = path.join(legacyDir, file);
+  const next   = path.join(DATA_DIR, file);
+  if (fs.existsSync(legacy) && !fs.existsSync(next)) {
+    fs.copyFileSync(legacy, next);
+  }
+}
+
 const SESSIONS_FILE = path.join(DATA_DIR, "sessions.json");
 const TEMPLATES_FILE = path.join(DATA_DIR, "templates.json");
+const USERS_FILE = path.join(DATA_DIR, "users.json");
+const TOKENS_FILE = path.join(DATA_DIR, "tokens.json");
 
 // Helper to safely read files
 function readJSONFile<T>(filePath: string, defaultVal: T): T {
@@ -149,7 +164,134 @@ function getGeminiClient(): GoogleGenAI {
   return geminiClient;
 }
 
+// ---------------- AUTH HELPERS ----------------
+
+const AUTH_SECRET = process.env.AUTH_SECRET ?? "tti-dev-secret-change-in-prod";
+
+/** PBKDF2 password hashing (sync-wrapped via crypto) */
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.pbkdf2Sync(password, salt, 100_000, 64, "sha512").toString("hex");
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(password: string, stored: string): boolean {
+  const [salt, hash] = stored.split(":");
+  const attempt = crypto.pbkdf2Sync(password, salt, 100_000, 64, "sha512").toString("hex");
+  return crypto.timingSafeEqual(Buffer.from(attempt, "hex"), Buffer.from(hash, "hex"));
+}
+
+/** Simple HMAC-SHA256 token — payload.userId + expiry signed with AUTH_SECRET */
+function generateToken(userId: string): string {
+  const payload = { userId, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 }; // 7 days
+  const data = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto.createHmac("sha256", AUTH_SECRET).update(data).digest("base64url");
+  return `${data}.${sig}`;
+}
+
+function verifyToken(token: string): { userId: string } | null {
+  try {
+    const [data, sig] = token.split(".");
+    const expected = crypto.createHmac("sha256", AUTH_SECRET).update(data).digest("base64url");
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+    const payload = JSON.parse(Buffer.from(data, "base64url").toString());
+    if (Date.now() > payload.exp) return null;
+    return { userId: payload.userId };
+  } catch {
+    return null;
+  }
+}
+
+/** Express middleware: attaches req.user if a valid Bearer token is present */
+function requireAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const header = req.headers.authorization ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+  if (!token) return res.status(401).json({ error: "Authentication required." });
+  const decoded = verifyToken(token);
+  if (!decoded) return res.status(401).json({ error: "Invalid or expired token." });
+  const users: any[] = readJSONFile(USERS_FILE, []);
+  const user = users.find((u: any) => u.id === decoded.userId);
+  if (!user) return res.status(401).json({ error: "User not found." });
+  (req as any).user = user;
+  next();
+}
+
+function requireRole(role: string) {
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const user = (req as any).user;
+    if (!user || user.role !== role) {
+      return res.status(403).json({ error: "Insufficient permissions." });
+    }
+    next();
+  };
+}
+
 // ---------------- API ENDPOINTS ----------------
+
+// ---- Auth endpoints ----
+
+/** POST /api/auth/register */
+app.post("/api/auth/register", (req, res) => {
+  const { name, email, password, role } = req.body as Record<string, string>;
+  if (!name || !email || !password || !role) {
+    return res.status(400).json({ error: "name, email, password and role are required." });
+  }
+  if (!["recruiter", "candidate"].includes(role)) {
+    return res.status(400).json({ error: "role must be 'recruiter' or 'candidate'." });
+  }
+  if (password.length < 6) {
+    return res.status(400).json({ error: "Password must be at least 6 characters." });
+  }
+
+  const users: any[] = readJSONFile(USERS_FILE, []);
+  if (users.find((u: any) => u.email.toLowerCase() === email.toLowerCase())) {
+    return res.status(409).json({ error: "An account with that email already exists." });
+  }
+
+  const newUser = {
+    id: `user-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
+    name: name.trim(),
+    email: email.trim().toLowerCase(),
+    role,
+    passwordHash: hashPassword(password),
+    createdAt: new Date().toISOString(),
+  };
+  users.push(newUser);
+  writeJSONFile(USERS_FILE, users);
+
+  const token = generateToken(newUser.id);
+  const { passwordHash: _ph, ...publicUser } = newUser;
+  return res.status(201).json({ token, user: publicUser });
+});
+
+/** POST /api/auth/login */
+app.post("/api/auth/login", (req, res) => {
+  const { email, password } = req.body as Record<string, string>;
+  if (!email || !password) {
+    return res.status(400).json({ error: "email and password are required." });
+  }
+
+  const users: any[] = readJSONFile(USERS_FILE, []);
+  const user = users.find((u: any) => u.email.toLowerCase() === email.trim().toLowerCase());
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    return res.status(401).json({ error: "Invalid email or password." });
+  }
+
+  const token = generateToken(user.id);
+  const { passwordHash: _ph, ...publicUser } = user;
+  return res.json({ token, user: publicUser });
+});
+
+/** GET /api/auth/me — validate stored token and return the current user */
+app.get("/api/auth/me", requireAuth, (req, res) => {
+  const { passwordHash: _ph, ...publicUser } = (req as any).user;
+  return res.json({ user: publicUser });
+});
+
+/** POST /api/auth/logout — client-side token drop; endpoint for completeness */
+app.post("/api/auth/logout", (_req, res) => {
+  return res.json({ message: "Logged out successfully." });
+});
 
 // Get all challenge templates
 app.get("/api/templates", (req, res) => {

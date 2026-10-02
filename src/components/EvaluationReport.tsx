@@ -17,250 +17,213 @@ export default function EvaluationReport({ evaluation, session, onBack }: Evalua
   const [showCode, setShowCode] = useState(false);
   const { scores, summary, strengths, weaknesses, verdict, suggestedLevel, detailedCritiques } = evaluation;
 
-  const verdictStyles = {
-    "Strong Hire": "from-emerald-600/20 to-teal-600/20 text-emerald-400 border-emerald-500/40 bg-emerald-950/20",
-    "Hire": "from-blue-600/20 to-indigo-600/20 text-blue-400 border-blue-500/40 bg-blue-950/20",
-    "No Hire": "from-amber-600/20 to-orange-600/20 text-amber-400 border-amber-500/40 bg-amber-950/20",
-    "Strong No Hire": "from-rose-600/20 to-red-600/20 text-rose-400 border-rose-500/40 bg-rose-950/20",
-  };
+  const verdictStyle = {
+    "Strong Hire":    { bg: "#F0FDE4", color: "#3A6B00", border: "#BBF7D0" },
+    "Hire":           { bg: "#EDE9FF", color: "#5B21B6", border: "#D8D0F8" },
+    "No Hire":        { bg: "#FFFBEB", color: "#92400E", border: "#FDE68A" },
+    "Strong No Hire": { bg: "#FFF1F2", color: "#9F1239", border: "#FECDD3" },
+  } as const;
 
-  const getScoreColor = (score: number) => {
-    if (score >= 8) return "bg-emerald-500 shadow-emerald-500/20";
-    if (score >= 6) return "bg-blue-500 shadow-blue-500/20";
-    if (score >= 4) return "bg-amber-500 shadow-amber-500/20";
-    return "bg-rose-500 shadow-rose-500/20";
-  };
+  const scoreBarColor = (s: number) =>
+    s >= 8 ? "#C8F04D" : s >= 6 ? "#7C53E8" : s >= 4 ? "#F59E0B" : "#EF4444";
 
-  const getScoreText = (score: number) => {
-    if (score >= 8) return "Excellent";
-    if (score >= 6) return "Proficient";
-    if (score >= 4) return "Needs Practice";
-    return "Struggled";
-  };
+  const scoreLabel = (s: number) =>
+    s >= 8 ? "Excellent" : s >= 6 ? "Proficient" : s >= 4 ? "Needs Practice" : "Struggled";
+
+  const vStyle = verdictStyle[verdict] ?? verdictStyle["Hire"];
 
   return (
-    <div id="evaluation-report-view" className="bg-zinc-950 text-zinc-100 min-h-screen p-6 md:p-10 font-sans max-w-5xl mx-auto">
-      
-      {/* Top Banner Navigation */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 border-b border-zinc-800 pb-6 select-none">
+    <div id="evaluation-report-view" className="min-h-screen p-6 md:p-10 max-w-5xl mx-auto" style={{ color: "#1A1A2E" }}>
+
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
         <div>
-          <button
-            onClick={onBack}
-            className="text-xs font-mono text-indigo-400 hover:text-indigo-300 flex items-center gap-1 mb-2 transition"
-          >
-            ← Back to recruiter dashboard
-          </button>
-          <h1 className="text-2xl font-bold tracking-tight">
-            Screening Evaluation Report
-          </h1>
-          <p className="text-zinc-400 text-xs mt-1">
-            Candidate: <span className="font-semibold text-zinc-200">{session.candidateName}</span> ({session.candidateEmail}) • Role: <span className="font-semibold text-zinc-200">{session.role}</span>
+          <h1 className="text-2xl font-black" style={{ color: "#1A1A2E" }}>Evaluation Report</h1>
+          <p className="text-sm mt-1" style={{ color: "#9394A0" }}>
+            {session.candidateName} · {session.candidateEmail} · {session.role}
           </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <div className={`px-4 py-1.5 rounded-full border text-xs font-bold bg-gradient-to-r uppercase tracking-wider ${verdictStyles[verdict] || verdictStyles["Hire"]}`}>
-            Verdict: {verdict}
-          </div>
-          <div className="px-3.5 py-1.5 rounded-full border border-zinc-800 bg-zinc-900 text-zinc-300 text-xs font-semibold">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="px-3.5 py-1.5 rounded-full text-xs font-bold border" style={vStyle}>
+            {verdict}
+          </span>
+          <span className="px-3.5 py-1.5 rounded-full text-xs font-semibold" style={{ background: "#F5F5EF", color: "#5C5F72", border: "1.5px solid #E8E8E2" }}>
             Level: {suggestedLevel}
-          </div>
+          </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* LEFT COLUMN: Performance Score Summary Card */}
-        <div className="lg:col-span-1 space-y-6">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-            <div className="absolute top-0 right-0 p-4 opacity-5">
-              <Award className="w-24 h-24 text-indigo-500" />
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-            <h3 className="text-xs font-mono text-zinc-400 uppercase tracking-widest mb-6 flex items-center gap-2">
-              <Zap className="w-4 h-4 text-amber-500" />
+        {/* LEFT: Score card */}
+        <div className="lg:col-span-1 space-y-5">
+          <div className="p-6 rounded-2xl" style={{ background: "#fff", border: "1.5px solid #E8E8E2" }}>
+            <h3 className="text-xs font-semibold uppercase tracking-widest mb-5 flex items-center gap-2" style={{ color: "#9394A0" }}>
+              <Zap className="w-3.5 h-3.5" style={{ color: "#C8F04D" }} />
               Rating Breakdown
             </h3>
 
-            {/* Overall Score Circle representation */}
-            <div className="flex flex-col items-center justify-center mb-8 border-b border-zinc-800/50 pb-6">
-              <div className="relative w-28 h-28 rounded-full border-4 border-zinc-800 flex flex-col items-center justify-center bg-zinc-950 shadow-inner">
-                <span className="text-4xl font-extrabold tracking-tight text-white">{scores.overall}</span>
-                <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider mt-0.5">Scale 1-10</span>
+            {/* Overall circle */}
+            <div className="flex flex-col items-center mb-6 pb-6" style={{ borderBottom: "1.5px solid #F0F0EA" }}>
+              <div className="w-28 h-28 rounded-full flex flex-col items-center justify-center" style={{ background: "#F5F5EF", border: "4px solid #E8E8E2" }}>
+                <span className="text-4xl font-black" style={{ color: "#1A1A2E" }}>{scores.overall}</span>
+                <span className="text-[10px] font-medium mt-0.5" style={{ color: "#C8C8C0" }}>/ 10</span>
               </div>
-              <span className="text-sm font-semibold mt-3 text-zinc-200">Overall Rating</span>
-              <span className="text-xs text-indigo-400 font-medium mt-1 font-mono uppercase">{getScoreText(scores.overall)} Performance</span>
+              <p className="text-sm font-bold mt-3" style={{ color: "#1A1A2E" }}>Overall Rating</p>
+              <p className="text-xs mt-0.5 font-semibold" style={{ color: "#7C53E8" }}>{scoreLabel(scores.overall)}</p>
             </div>
 
-            {/* Individual Score sliders */}
+            {/* Score bars */}
             <div className="space-y-4">
               {[
-                { label: "Problem Solving", val: scores.problemSolving, desc: "Logic & Algorithms" },
-                { label: "Communication", val: scores.communication, desc: "Verbal clarity & structure" },
-                { label: "Code Quality", val: scores.codeQuality, desc: "Style & robustness" },
-                { label: "Composure", val: scores.composure, desc: "Confidence under guidance" },
-              ].map((item, i) => (
-                <div key={i} className="space-y-1">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-semibold text-zinc-300">{item.label}</span>
-                    <span className="font-mono text-zinc-400 font-bold">{item.val}/10</span>
+                { label: "Problem Solving", val: scores.problemSolving },
+                { label: "Communication",   val: scores.communication },
+                { label: "Code Quality",    val: scores.codeQuality },
+                { label: "Composure",       val: scores.composure },
+              ].map((item) => (
+                <div key={item.label}>
+                  <div className="flex justify-between items-center mb-1.5">
+                    <span className="text-xs font-semibold" style={{ color: "#1A1A2E" }}>{item.label}</span>
+                    <span className="text-xs font-bold font-mono" style={{ color: "#5C5F72" }}>{item.val}/10</span>
                   </div>
-                  <div className="h-1.5 w-full bg-zinc-950 rounded-full overflow-hidden">
+                  <div className="h-2 w-full rounded-full overflow-hidden" style={{ background: "#F0F0EA" }}>
                     <div
-                      className={`h-full rounded-full shadow-sm ${getScoreColor(item.val)}`}
-                      style={{ width: `${item.val * 10}%` }}
+                      className="h-full rounded-full transition-all"
+                      style={{ width: `${item.val * 10}%`, background: scoreBarColor(item.val) }}
                     />
                   </div>
-                  <div className="text-[10px] text-zinc-500 font-mono italic">{item.desc}</div>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Quick challenge summary reference */}
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 shadow-lg text-xs space-y-3">
-            <h4 className="font-bold text-zinc-200 border-b border-zinc-800 pb-1.5 uppercase tracking-wider font-mono text-[10px] text-zinc-400">
-              Session Metadata
-            </h4>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Challenge:</span>
-              <span className="font-semibold text-zinc-300">{session.challengeTitle}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Difficulty:</span>
-              <span className={`font-semibold ${session.difficulty === "Easy" ? "text-emerald-400" : session.difficulty === "Medium" ? "text-amber-400" : "text-rose-400"}`}>{session.difficulty}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Primary Language:</span>
-              <span className="font-semibold text-zinc-300 uppercase font-mono">{session.language}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Completed:</span>
-              <span className="font-semibold text-zinc-300">
-                {session.completedAt ? new Date(session.completedAt).toLocaleDateString() : "Just now"}
-              </span>
-            </div>
+          {/* Session metadata */}
+          <div className="p-5 rounded-2xl space-y-3 text-sm" style={{ background: "#fff", border: "1.5px solid #E8E8E2" }}>
+            <h4 className="text-xs font-semibold uppercase tracking-widest mb-1" style={{ color: "#9394A0" }}>Session Info</h4>
+            {[
+              { k: "Challenge", v: session.challengeTitle },
+              { k: "Difficulty", v: session.difficulty },
+              { k: "Language",   v: session.language.toUpperCase() },
+              { k: "Completed",  v: session.completedAt ? new Date(session.completedAt).toLocaleDateString() : "Just now" },
+            ].map(({ k, v }) => (
+              <div key={k} className="flex justify-between items-center text-xs">
+                <span style={{ color: "#9394A0" }}>{k}</span>
+                <span className="font-semibold" style={{ color: "#1A1A2E" }}>{v}</span>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Summary + Strengths & Weaknesses + Critiques */}
-        <div className="lg:col-span-2 space-y-6">
-          
-          {/* Executive Summary */}
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl">
-            <h3 className="text-xs font-mono text-zinc-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-indigo-400" />
-              Interviewer Synthesis
+        {/* RIGHT: Summary + strengths/weaknesses + critiques */}
+        <div className="lg:col-span-2 space-y-5">
+
+          {/* Summary */}
+          <div className="p-6 rounded-2xl" style={{ background: "#fff", border: "1.5px solid #E8E8E2" }}>
+            <h3 className="text-xs font-semibold uppercase tracking-widest mb-3 flex items-center gap-2" style={{ color: "#9394A0" }}>
+              <MessageSquare className="w-3.5 h-3.5" style={{ color: "#7C53E8" }} />
+              AI Interviewer Synthesis
             </h3>
-            <p className="text-zinc-200 leading-relaxed text-sm whitespace-pre-wrap">
-              {summary}
-            </p>
+            <p className="text-sm leading-relaxed whitespace-pre-wrap" style={{ color: "#5C5F72" }}>{summary}</p>
           </div>
 
-          {/* Strengths & Weaknesses grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Strengths card */}
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-lg">
-              <h4 className="text-xs font-mono text-emerald-400 uppercase tracking-widest mb-4 flex items-center gap-1.5 font-bold">
-                <ThumbsUp className="w-4 h-4 text-emerald-500" />
+          {/* Strengths + Weaknesses */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="p-5 rounded-2xl" style={{ background: "#fff", border: "1.5px solid #E8E8E2" }}>
+              <h4 className="text-xs font-semibold uppercase tracking-widest mb-4 flex items-center gap-1.5" style={{ color: "#3A6B00" }}>
+                <ThumbsUp className="w-3.5 h-3.5" />
                 Key Strengths
               </h4>
-              <ul className="space-y-2 text-xs text-zinc-300">
+              <ul className="space-y-2">
+                {strengths.length === 0 && <p className="text-xs italic" style={{ color: "#C8C8C0" }}>No strengths highlighted.</p>}
                 {strengths.map((str, i) => (
-                  <li key={i} className="flex gap-2.5 items-start">
-                    <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>{str}</span>
+                  <li key={i} className="flex gap-2.5 items-start text-sm" style={{ color: "#5C5F72" }}>
+                    <span className="w-4 h-4 rounded-full flex items-center justify-center shrink-0 mt-0.5" style={{ background: "#F0FDE4" }}>
+                      <Check className="w-2.5 h-2.5" style={{ color: "#3A6B00" }} />
+                    </span>
+                    {str}
                   </li>
                 ))}
-                {strengths.length === 0 && (
-                  <p className="text-zinc-500 italic">No particular strengths highlighted.</p>
-                )}
               </ul>
             </div>
-
-            {/* Areas for Growth card */}
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-lg">
-              <h4 className="text-xs font-mono text-rose-400 uppercase tracking-widest mb-4 flex items-center gap-1.5 font-bold">
-                <ThumbsDown className="w-4 h-4 text-rose-500" />
+            <div className="p-5 rounded-2xl" style={{ background: "#fff", border: "1.5px solid #E8E8E2" }}>
+              <h4 className="text-xs font-semibold uppercase tracking-widest mb-4 flex items-center gap-1.5" style={{ color: "#9F1239" }}>
+                <ThumbsDown className="w-3.5 h-3.5" />
                 Areas to Improve
               </h4>
-              <ul className="space-y-2 text-xs text-zinc-300">
-                {weaknesses.map((weak, i) => (
-                  <li key={i} className="flex gap-2.5 items-start">
-                    <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                    <span>{weak}</span>
+              <ul className="space-y-2">
+                {weaknesses.length === 0 && <p className="text-xs italic" style={{ color: "#C8C8C0" }}>No weaknesses flagged.</p>}
+                {weaknesses.map((w, i) => (
+                  <li key={i} className="flex gap-2.5 items-start text-sm" style={{ color: "#5C5F72" }}>
+                    <span className="w-4 h-4 rounded-full flex items-center justify-center shrink-0 mt-0.5" style={{ background: "#FFF1F2" }}>
+                      <AlertTriangle className="w-2.5 h-2.5" style={{ color: "#9F1239" }} />
+                    </span>
+                    {w}
                   </li>
                 ))}
-                {weaknesses.length === 0 && (
-                  <p className="text-zinc-500 italic">No specific weaknesses identified.</p>
-                )}
               </ul>
             </div>
           </div>
 
-          {/* Detailed category critiques list */}
+          {/* Detailed critiques */}
           <div className="space-y-4">
-            <h3 className="text-xs font-mono text-zinc-400 uppercase tracking-widest mt-8 flex items-center gap-2">
-              <Briefcase className="w-4 h-4 text-zinc-500" />
+            <h3 className="text-xs font-semibold uppercase tracking-widest flex items-center gap-2" style={{ color: "#9394A0" }}>
+              <Briefcase className="w-3.5 h-3.5" />
               Detailed Dimensional Critique
             </h3>
 
             {detailedCritiques.map((crit, idx) => (
-              <div key={idx} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 shadow-md space-y-3">
-                <div className="flex justify-between items-center border-b border-zinc-800/40 pb-2.5">
+              <div key={idx} className="p-5 rounded-2xl space-y-3" style={{ background: "#fff", border: "1.5px solid #E8E8E2" }}>
+                <div className="flex justify-between items-start" style={{ paddingBottom: "10px", borderBottom: "1px solid #F0F0EA" }}>
                   <div>
-                    <h4 className="text-sm font-bold text-zinc-100 capitalize">
-                      {crit.title}
-                    </h4>
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase">Dimension: {crit.category.replace("_", " ")}</span>
+                    <h4 className="text-sm font-bold capitalize" style={{ color: "#1A1A2E" }}>{crit.title}</h4>
+                    <span className="text-[11px] uppercase" style={{ color: "#9394A0" }}>{crit.category.replace("_", " ")}</span>
                   </div>
-                  <div className="flex items-center gap-1.5 bg-zinc-950 px-2.5 py-1 rounded-lg border border-zinc-800">
-                    <span className="text-[11px] font-mono text-zinc-400">Score:</span>
-                    <span className={`text-xs font-bold font-mono ${crit.score >= 8 ? "text-emerald-400" : crit.score >= 6 ? "text-blue-400" : "text-amber-400"}`}>{crit.score}/10</span>
-                  </div>
+                  <span
+                    className="px-2.5 py-1 rounded-full text-xs font-bold"
+                    style={{ background: crit.score >= 8 ? "#F0FDE4" : crit.score >= 6 ? "#EDE9FF" : "#FFFBEB", color: crit.score >= 8 ? "#3A6B00" : crit.score >= 6 ? "#5B21B6" : "#92400E" }}
+                  >
+                    {crit.score}/10
+                  </span>
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
-                  <div className="space-y-1">
-                    <span className="font-mono text-[10px] text-emerald-500/80 uppercase font-bold tracking-wider">Demonstrated Excellence</span>
-                    <p className="text-zinc-300">{crit.positiveFeedback}</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: "#3A6B00" }}>Demonstrated</p>
+                    <p style={{ color: "#5C5F72" }}>{crit.positiveFeedback}</p>
                   </div>
-                  <div className="space-y-1 border-t md:border-t-0 md:border-l border-zinc-800 pt-3 md:pt-0 md:pl-4">
-                    <span className="font-mono text-[10px] text-amber-500/80 uppercase font-bold tracking-wider">Growth Recommendations</span>
-                    <p className="text-zinc-300">{crit.areasToImprove}</p>
+                  <div className="pt-3 md:pt-0 md:pl-4" style={{ borderLeft: "1px solid #F0F0EA", paddingLeft: "16px" }}>
+                    <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: "#92400E" }}>Growth Areas</p>
+                    <p style={{ color: "#5C5F72" }}>{crit.areasToImprove}</p>
                   </div>
                 </div>
               </div>
             ))}
           </div>
 
-          {/* Toggle Candidate Submitted Code Workspace */}
-          <div className="pt-4">
+          {/* Submitted code toggle */}
+          <div>
             <button
               onClick={() => setShowCode(!showCode)}
-              className="w-full flex items-center justify-between bg-zinc-900 border border-zinc-800 px-5 py-3 rounded-xl hover:bg-zinc-800/80 hover:border-zinc-700 transition"
+              className="w-full flex items-center justify-between px-5 py-3.5 rounded-2xl transition"
+              style={{ background: "#fff", border: "1.5px solid #E8E8E2" }}
             >
-              <span className="text-xs font-mono text-zinc-300 uppercase tracking-wider flex items-center gap-2">
-                <Code className="w-4 h-4 text-indigo-400" />
-                {showCode ? "Hide Submitted Candidate Code" : "Show Submitted Candidate Code"}
+              <span className="text-sm font-semibold flex items-center gap-2" style={{ color: "#1A1A2E" }}>
+                <Code className="w-4 h-4" style={{ color: "#7C53E8" }} />
+                {showCode ? "Hide Submitted Code" : "View Submitted Code"}
               </span>
-              <span className="text-xs text-indigo-400 font-semibold font-mono">
-                {showCode ? "COLLAPSE" : "EXPAND"}
-              </span>
+              <span className="text-xs font-bold" style={{ color: "#7C53E8" }}>{showCode ? "▲ Collapse" : "▼ Expand"}</span>
             </button>
 
             {showCode && (
-              <div className="mt-3 bg-zinc-950 border border-zinc-800 rounded-xl p-4 overflow-x-auto relative">
-                <div className="absolute top-2 right-2 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-500 uppercase select-none">
-                  {session.language}
+              <div className="mt-2 rounded-2xl overflow-hidden" style={{ background: "#1A1A2E" }}>
+                <div className="flex items-center justify-between px-4 py-2.5" style={{ borderBottom: "1px solid #2D2D46" }}>
+                  <span className="text-[11px] font-mono uppercase" style={{ color: "#C8F04D" }}>{session.language}</span>
                 </div>
-                <pre className="text-xs text-zinc-300 font-mono leading-relaxed overflow-x-auto select-text selection:bg-indigo-900">
+                <pre className="p-4 text-xs font-mono leading-relaxed overflow-x-auto" style={{ color: "#8A8FA8" }}>
                   {session.currentCode || "// No code was written."}
                 </pre>
               </div>
             )}
           </div>
-
         </div>
       </div>
     </div>

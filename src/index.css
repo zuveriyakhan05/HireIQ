@@ -1,65 +1,131 @@
 @import "tailwindcss";
 
 @theme {
-  --color-zinc-950: #0A0A0A;
-  --color-zinc-900: #111115;
-  --color-zinc-850: #16161c;
-  --color-zinc-800: #1f1f27;
-  --color-zinc-700: #2d2d39;
-  --color-zinc-600: #4a4a5e;
-  --color-zinc-500: #64748b;
-  --color-zinc-400: #94a3b8;
-  --color-zinc-300: #cbd5e1;
-  --color-zinc-200: #e2e8f0;
-  --color-zinc-100: #f1f5f9;
+  /* ── Brand palette (reference: Eduplex purple/lime/cream) ── */
+  --color-cream-50:  #FAFAF7;
+  --color-cream-100: #F5F5EF;
+  --color-cream-200: #EDEDЕ4;
 
-  --color-slate-950: #0A0A0A;
-  --color-slate-900: #111115;
-  --color-slate-850: #16161c;
-  --color-slate-800: #1f1f27;
+  --color-navy-900:  #1A1A2E;
+  --color-navy-800:  #16213E;
+  --color-navy-700:  #0F3460;
+  --color-navy-600:  #1E2A4A;
 
-  --color-brand-bg: #0A0A0A;
-  --color-brand-card: #111115;
-  --color-brand-border: #1f1f27;
+  --color-lime-400:  #C8F04D;
+  --color-lime-300:  #D8F76A;
+  --color-lime-500:  #AADC1A;
+
+  --color-purple-400: #9B72F5;
+  --color-purple-500: #7C53E8;
+  --color-purple-600: #6B3FCF;
+  --color-purple-100: #EDE9FF;
+  --color-purple-50:  #F5F3FF;
+
+  --color-surface:   #FFFFFF;
+  --color-base:      #F5F5EF;
+  --color-border:    #E8E8E2;
+  --color-muted:     #9394A0;
+  --color-text:      #1A1A2E;
+  --color-text-soft: #5C5F72;
 }
 
-/* Custom visual styling to match the Elegant Dark mockup */
+/* ── Base ── */
+*, *::before, *::after { box-sizing: border-box; }
+
 body {
-  background-color: #0A0A0A;
-  color: #e2e8f0; /* slate-200 */
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: #F5F5EF;
+  color: #1A1A2E;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom scrollbars for a premium developer feel */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: #F5F5EF; }
+::-webkit-scrollbar-thumb { background: #D4D4CC; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #AADC1A; }
 
-::-webkit-scrollbar-track {
-  background: #0A0A0A;
+/* ── Animations ── */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
+.animate-fadeIn { animation: fadeIn 0.35s ease-out forwards; }
 
-::-webkit-scrollbar-thumb {
-  background: #1f1f27;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #2d2d39;
-}
-
-/* Soft pulse effects */
 @keyframes soft-pulse {
-  0%, 100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.8;
-    transform: scale(0.98);
-  }
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.75; transform: scale(0.97); }
+}
+.animate-soft-pulse { animation: soft-pulse 3s ease-in-out infinite; }
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-slide-up { animation: slide-up 0.4s cubic-bezier(0.16,1,0.3,1) forwards; }
+
+/* ── Utility: navy sidebar text colors ── */
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #8A8FA8;
+  transition: background 0.15s, color 0.15s;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sidebar-link:hover { background: rgba(255,255,255,0.07); color: #fff; }
+.sidebar-link.active { background: #C8F04D; color: #1A1A2E; font-weight: 700; }
+.sidebar-link.active svg { color: #1A1A2E; }
+
+/* ── Card ── */
+.card {
+  background: #FFFFFF;
+  border: 1px solid #E8E8E2;
+  border-radius: 20px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.04);
 }
 
-.animate-soft-pulse {
-  animation: soft-pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+/* ── Lime button ── */
+.btn-lime {
+  background: #C8F04D;
+  color: #1A1A2E;
+  font-weight: 700;
+  border-radius: 14px;
+  padding: 10px 22px;
+  font-size: 13px;
+  transition: background 0.15s, transform 0.1s;
+  border: none;
+  cursor: pointer;
+}
+.btn-lime:hover { background: #D8F76A; transform: translateY(-1px); }
+.btn-lime:active { transform: translateY(0); }
+
+/* ── Purple button ── */
+.btn-purple {
+  background: #7C53E8;
+  color: #fff;
+  font-weight: 700;
+  border-radius: 14px;
+  padding: 10px 22px;
+  font-size: 13px;
+  transition: background 0.15s;
+  border: none;
+  cursor: pointer;
+}
+.btn-purple:hover { background: #6B3FCF; }
+
+/* ── Tag badges ── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
 }

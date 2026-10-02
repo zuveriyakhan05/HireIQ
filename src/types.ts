@@ -3,6 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+export type UserRole = "recruiter" | "candidate";
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  createdAt: string;
+}
+
+export interface AuthState {
+  user: User | null;
+  token: string | null;
+  isAuthenticated: boolean;
+}
+
 export enum InterviewPhase {
   INTRODUCTION = "INTRODUCTION", // Phase 1: Clarifying requirements, edge constraints, asking questions
   CODING = "CODING",             // Phase 2: Writing core logic, explaining approach

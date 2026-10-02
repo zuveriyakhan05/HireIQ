@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useRef, useEffect, KeyboardEvent } from "react";
+import { useState, useRef, KeyboardEvent } from "react";
 import { Play, RotateCcw, AlertCircle, CheckCircle, Terminal } from "lucide-react";
 
 interface CodeEditorProps {
@@ -30,7 +30,6 @@ export default function CodeEditor({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lineCount = code.split("\n").length;
 
-  // Handle Tab indentation inside textarea
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Tab") {
       e.preventDefault();
@@ -38,8 +37,6 @@ export default function CodeEditor({
       const end = e.currentTarget.selectionEnd;
       const newValue = code.substring(0, start) + "    " + code.substring(end);
       onChange(newValue);
-
-      // Re-position cursor
       setTimeout(() => {
         if (textareaRef.current) {
           textareaRef.current.selectionStart = textareaRef.current.selectionEnd = start + 4;
@@ -50,9 +47,8 @@ export default function CodeEditor({
 
   const handleRunCode = async () => {
     setIsRunning(true);
-    setTerminalOutput("Compiling and execution check in progress...");
+    setTerminalOutput("Compiling and running…");
     setRunSuccess(null);
-
     try {
       const response = await fetch("/api/code/run", {
         method: "POST",
@@ -71,33 +67,39 @@ export default function CodeEditor({
   };
 
   const handleResetCode = () => {
-    if (confirm("Are you sure you want to reset your code to the initial starter template?")) {
+    if (confirm("Reset code to the original starter template?")) {
       onChange(starterCode);
-      setTerminalOutput("Console reset. Code restored to original starter template.");
+      setTerminalOutput("Code reset to starter template.");
       setRunSuccess(null);
     }
   };
 
   return (
-    <div id="code-editor-workspace" className="flex flex-col h-full bg-zinc-900 rounded-xl border border-zinc-800 shadow-xl overflow-hidden font-sans">
-      {/* IDE Header */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-950 border-b border-zinc-800">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 mr-2">
-            <span className="w-3 h-3 rounded-full bg-red-500/80" />
-            <span className="w-3 h-3 rounded-full bg-yellow-500/80" />
-            <span className="w-3 h-3 rounded-full bg-green-500/80" />
+    <div id="code-editor-workspace" className="flex flex-col h-full overflow-hidden" style={{ background: "#F5F5EF" }}>
+
+      {/* ── IDE Topbar ── */}
+      <div
+        className="flex items-center justify-between px-4 py-2.5 shrink-0"
+        style={{ background: "#fff", borderBottom: "1.5px solid #E8E8E2" }}
+      >
+        {/* macOS-style traffic lights + language label */}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <span className="w-3 h-3 rounded-full" style={{ background: "#FF5F57" }} />
+            <span className="w-3 h-3 rounded-full" style={{ background: "#FEBC2E" }} />
+            <span className="w-3 h-3 rounded-full" style={{ background: "#28C840" }} />
           </div>
-          <span className="text-xs font-mono text-zinc-400 font-semibold uppercase tracking-wider">
-            IDE Workspace • {language}
+          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: "#9394A0" }}>
+            IDE Workspace · {language.toUpperCase()}
           </span>
         </div>
 
+        {/* Actions */}
         <div className="flex items-center gap-2">
           <button
             onClick={handleResetCode}
-            className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded transition-colors"
-            title="Reset to Starter Code"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition"
+            style={{ background: "#F5F5EF", border: "1.5px solid #E8E8E2", color: "#9394A0" }}
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Reset
@@ -105,84 +107,109 @@ export default function CodeEditor({
           <button
             onClick={handleRunCode}
             disabled={isRunning}
-            className={`flex items-center gap-1.5 px-3.5 py-1 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded shadow-md transition-colors ${
-              isRunning ? "opacity-60 cursor-not-allowed" : ""
-            }`}
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold transition disabled:opacity-60"
+            style={{ background: "#C8F04D", color: "#1A1A2E" }}
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            {isRunning ? "Running..." : "Run Code"}
+            {isRunning ? "Running…" : "Run Code"}
           </button>
         </div>
       </div>
 
-      {/* Editor Body Grid (Left: Challenge, Right: Editor + Console) */}
-      <div className="flex flex-col lg:flex-row flex-1 min-h-0 divide-y lg:divide-y-0 lg:divide-x divide-zinc-800">
-        {/* Challenge Description panel */}
-        <div className="w-full lg:w-5/12 p-4 overflow-y-auto bg-zinc-950 flex flex-col justify-between max-h-[300px] lg:max-h-none">
-          <div>
-            <h3 className="text-sm font-semibold text-zinc-100 mb-2 border-b border-zinc-800 pb-1.5">
+      {/* ── Editor body: problem | code + console ── */}
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0">
+
+        {/* Problem description panel — light cream */}
+        <div
+          className="w-full lg:w-5/12 flex flex-col overflow-y-auto shrink-0 max-h-[260px] lg:max-h-none"
+          style={{ background: "#fff", borderRight: "1.5px solid #E8E8E2" }}
+        >
+          <div className="p-5 flex-1">
+            <h3 className="text-base font-bold mb-3" style={{ color: "#1A1A2E" }}>
               {challengeTitle}
             </h3>
-            <div className="text-xs text-zinc-300 leading-relaxed space-y-3 whitespace-pre-wrap font-sans">
+            <div
+              className="text-sm leading-relaxed whitespace-pre-wrap"
+              style={{ color: "#5C5F72" }}
+            >
               {challengeDescription}
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-zinc-800/60">
-            <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-500">
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-              <span>Type your response to the AI orally or explain your code revisions.</span>
-            </div>
+          {/* Bottom hint strip */}
+          <div
+            className="px-5 py-3 shrink-0"
+            style={{ borderTop: "1px solid #F0F0EA" }}
+          >
+            <p className="text-[11px] flex items-center gap-1.5" style={{ color: "#C8C8C0" }}>
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#7C53E8" }} />
+              Type or speak your response to the AI interviewer
+            </p>
           </div>
         </div>
 
-        {/* Code Input panel + Line numbers */}
-        <div className="w-full lg:w-7/12 flex flex-col min-h-0 bg-zinc-900">
-          <div className="flex flex-1 min-h-0 relative">
-            {/* Gutter Line Numbers */}
-            <div className="w-10 select-none bg-zinc-950/60 text-zinc-600 font-mono text-xs text-right pr-2.5 pt-4 border-r border-zinc-800/40">
+        {/* Code + console panel — dark editor */}
+        <div className="w-full lg:w-7/12 flex flex-col min-h-0" style={{ background: "#1A1A2E" }}>
+
+          {/* Editor area with line numbers */}
+          <div className="flex flex-1 min-h-0 overflow-hidden">
+            {/* Line numbers */}
+            <div
+              className="w-10 shrink-0 pt-4 select-none text-right pr-3 font-mono text-xs leading-6"
+              style={{ background: "#141425", color: "#4A4A6A" }}
+            >
               {Array.from({ length: Math.max(15, lineCount) }).map((_, i) => (
-                <div key={i} className="leading-6">
-                  {i + 1}
-                </div>
+                <div key={i}>{i + 1}</div>
               ))}
             </div>
 
-            {/* Main Textarea Editor */}
+            {/* Textarea */}
             <textarea
               ref={textareaRef}
               value={code}
               onChange={(e) => onChange(e.target.value)}
               onKeyDown={handleKeyDown}
-              className="flex-1 p-4 bg-transparent text-zinc-100 font-mono text-xs leading-6 focus:outline-none resize-none overflow-y-auto"
-              placeholder="// Write your technical solution here..."
+              className="flex-1 p-4 font-mono text-xs leading-6 focus:outline-none resize-none overflow-y-auto"
+              style={{ background: "#1A1A2E", color: "#E8E8F0", caretColor: "#C8F04D" }}
+              placeholder="// Write your solution here…"
               spellCheck={false}
             />
           </div>
 
-          {/* Console / Terminal Section */}
-          <div className="h-36 border-t border-zinc-800 bg-zinc-950 flex flex-col">
-            <div className="flex items-center justify-between px-3.5 py-1.5 bg-zinc-900/60 border-b border-zinc-800/40 select-none">
-              <div className="flex items-center gap-1.5 text-zinc-400 font-mono text-[10px] uppercase tracking-wider">
-                <Terminal className="w-3.5 h-3.5 text-zinc-500" />
-                Execution Console
+          {/* Console / Terminal */}
+          <div className="h-36 shrink-0 flex flex-col" style={{ borderTop: "1px solid #2D2D46" }}>
+            {/* Console header */}
+            <div
+              className="flex items-center justify-between px-4 py-2 shrink-0"
+              style={{ background: "#141425", borderBottom: "1px solid #2D2D46" }}
+            >
+              <div className="flex items-center gap-1.5">
+                <Terminal className="w-3.5 h-3.5" style={{ color: "#C8F04D" }} />
+                <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "#4A4A6A" }}>
+                  Execution Console
+                </span>
               </div>
               <div>
                 {runSuccess === true && (
-                  <span className="flex items-center gap-1 text-[10px] text-emerald-400 font-mono uppercase font-bold">
+                  <span className="flex items-center gap-1 text-[10px] font-semibold" style={{ color: "#C8F04D" }}>
                     <CheckCircle className="w-3 h-3" />
-                    Success
+                    Passed
                   </span>
                 )}
                 {runSuccess === false && (
-                  <span className="flex items-center gap-1 text-[10px] text-rose-400 font-mono uppercase font-bold">
+                  <span className="flex items-center gap-1 text-[10px] font-semibold" style={{ color: "#F87171" }}>
                     <AlertCircle className="w-3 h-3" />
                     Failed
                   </span>
                 )}
               </div>
             </div>
-            <pre className="flex-1 p-3 font-mono text-[11px] leading-relaxed text-zinc-400 overflow-y-auto whitespace-pre-wrap select-text selection:bg-indigo-900">
+
+            {/* Console output */}
+            <pre
+              className="flex-1 p-3 font-mono text-[11px] leading-relaxed overflow-y-auto whitespace-pre-wrap select-text"
+              style={{ color: "#8A8FA8", background: "#1A1A2E" }}
+            >
               {terminalOutput}
             </pre>
           </div>
