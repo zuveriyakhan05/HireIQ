@@ -875,6 +875,331 @@ Response Mime-Type: application/json`;
   }
 });
 
+// ─────────────────────────────────────────────────────────────
+//  NEW CAREER COACH API ENDPOINTS
+// ─────────────────────────────────────────────────────────────
+
+// Analyze a resume
+app.post("/api/resume/analyze", async (req, res) => {
+  const { resumeText } = req.body;
+  if (!resumeText || typeof resumeText !== "string") {
+    return res.status(400).json({ error: "resumeText is required." });
+  }
+  try {
+    const ai = getGeminiClient();
+    const prompt = `You are an expert technical recruiter and career coach. Analyze the following resume and provide structured feedback.
+
+Resume Text:
+${resumeText}
+
+Provide a comprehensive analysis including:
+1. Detected skills (technical + soft)
+2. Work experience bullets extracted
+3. Education background
+4. Suggested job roles that match the profile
+5. Key strength areas
+6. Gap areas that need improvement
+7. An overall resume quality score from 1-10
+8. A brief 2-3 sentence summary
+9. Specific improvement tips (4-5 actionable tips)
+
+Respond in JSON matching the schema provided.`;
+
+    const { Type } = await import("@google/genai");
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            skills: { type: Type.ARRAY, items: { type: Type.STRING } },
+            experience: { type: Type.ARRAY, items: { type: Type.STRING } },
+            education: { type: Type.ARRAY, items: { type: Type.STRING } },
+            suggestedRoles: { type: Type.ARRAY, items: { type: Type.STRING } },
+            strengthAreas: { type: Type.ARRAY, items: { type: Type.STRING } },
+            gapAreas: { type: Type.ARRAY, items: { type: Type.STRING } },
+            overallScore: { type: Type.INTEGER },
+            summary: { type: Type.STRING },
+            improvementTips: { type: Type.ARRAY, items: { type: Type.STRING } },
+          },
+          required: ["skills", "experience", "education", "suggestedRoles", "strengthAreas", "gapAreas", "overallScore", "summary", "improvementTips"]
+        }
+      }
+    });
+
+    const analysis = JSON.parse(response.text.trim());
+    const id = `resume-${Date.now()}`;
+    res.json({ id, analysis });
+  } catch (err: any) {
+    console.error("Resume analyze error:", err);
+    res.status(500).json({ error: err.message || "Failed to analyze resume." });
+  }
+});
+
+// Analyze a job description
+app.post("/api/jd/analyze", async (req, res) => {
+  const { company, role, jdText } = req.body;
+  if (!jdText || typeof jdText !== "string") {
+    return res.status(400).json({ error: "jdText is required." });
+  }
+  try {
+    const ai = getGeminiClient();
+    const { Type } = await import("@google/genai");
+    const prompt = `Analyze this job description for "${role || "Software Engineer"}" at "${company || "a tech company"}".
+
+Job Description:
+${jdText}
+
+Extract: required skills, nice-to-have skills, experience level, key responsibilities, cultural keywords, and likely interview topics.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            requiredSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
+            niceToHaveSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
+            experienceLevel: { type: Type.STRING },
+            keyResponsibilities: { type: Type.ARRAY, items: { type: Type.STRING } },
+            culturalKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+            interviewTopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+          },
+          required: ["requiredSkills", "niceToHaveSkills", "experienceLevel", "keyResponsibilities", "culturalKeywords", "interviewTopics"]
+        }
+      }
+    });
+
+    const analysis = JSON.parse(response.text.trim());
+    const id = `jd-${Date.now()}`;
+    res.json({ id, analysis });
+  } catch (err: any) {
+    console.error("JD analyze error:", err);
+    res.status(500).json({ error: err.message || "Failed to analyze JD." });
+  }
+});
+
+// Match resume vs job description
+app.post("/api/match/resume-jd", async (req, res) => {
+  const { resumeText, jdText } = req.body;
+  if (!resumeText || !jdText) {
+    return res.status(400).json({ error: "resumeText and jdText are required." });
+  }
+  try {
+    const ai = getGeminiClient();
+    const { Type } = await import("@google/genai");
+    const prompt = `You are a senior recruiter. Compare this resume against the job description and compute a match score.
+
+Resume:
+${resumeText}
+
+Job Description:
+${jdText}
+
+Provide: match score (0-100), matched skills, missing skills, tailored improvement tips, and interview probability (High/Medium/Low).`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            matchScore: { type: Type.INTEGER, description: "0-100 match percentage" },
+            matchedSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
+            missingSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
+            suggestedImprovements: { type: Type.ARRAY, items: { type: Type.STRING } },
+            interviewProbability: { type: Type.STRING, enum: ["High", "Medium", "Low"] },
+            tailoredTips: { type: Type.ARRAY, items: { type: Type.STRING } },
+          },
+          required: ["matchScore", "matchedSkills", "missingSkills", "suggestedImprovements", "interviewProbability", "tailoredTips"]
+        }
+      }
+    });
+
+    res.json(JSON.parse(response.text.trim()));
+  } catch (err: any) {
+    console.error("Match error:", err);
+    res.status(500).json({ error: err.message || "Failed to compute match." });
+  }
+});
+
+// Generate personalized interview questions
+app.post("/api/interview/generate-questions", async (req, res) => {
+  const { targetRole, targetCompany, resumeText, interviewTypes, questionCount } = req.body;
+  if (!targetRole) return res.status(400).json({ error: "targetRole is required." });
+
+  try {
+    const ai = getGeminiClient();
+    const { Type } = await import("@google/genai");
+    const count = Math.min(20, Math.max(5, Number(questionCount) || 10));
+    const types = Array.isArray(interviewTypes) ? interviewTypes.join(", ") : "technical";
+
+    const prompt = `Generate ${count} personalized interview questions for a "${targetRole}" role${targetCompany ? ` at ${targetCompany}` : ""}.
+Types to include: ${types}.
+${resumeText ? `Candidate background: ${resumeText.slice(0, 800)}` : ""}
+
+For each question provide: type, question text, difficulty (Easy/Medium/Hard), topic, sample answer, and 1-2 follow-up questions where relevant.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            questions: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  type: { type: Type.STRING, enum: ["technical", "behavioral", "system_design", "coding"] },
+                  question: { type: Type.STRING },
+                  difficulty: { type: Type.STRING, enum: ["Easy", "Medium", "Hard"] },
+                  topic: { type: Type.STRING },
+                  sampleAnswer: { type: Type.STRING },
+                  followUpQuestions: { type: Type.ARRAY, items: { type: Type.STRING } }
+                },
+                required: ["id", "type", "question", "difficulty", "topic"]
+              }
+            }
+          },
+          required: ["questions"]
+        }
+      }
+    });
+
+    res.json(JSON.parse(response.text.trim()));
+  } catch (err: any) {
+    console.error("Generate questions error:", err);
+    res.status(500).json({ error: err.message || "Failed to generate questions." });
+  }
+});
+
+// Generate company-role specific interview questions
+app.post("/api/interview/company-role-questions", async (req, res) => {
+  const { company, role, level } = req.body;
+  if (!company || !role) return res.status(400).json({ error: "company and role are required." });
+
+  try {
+    const ai = getGeminiClient();
+    const { Type } = await import("@google/genai");
+
+    const prompt = `You are a technical recruiter at ${company}. Generate 8 realistic interview questions for a ${level || "mid-level"} ${role} position at ${company}.
+Include a mix of: coding/technical, behavioral, and system design questions.
+Make questions specific to ${company}'s known interview style and culture where possible.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            questions: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  type: { type: Type.STRING, enum: ["technical", "behavioral", "system_design", "coding"] },
+                  question: { type: Type.STRING },
+                  difficulty: { type: Type.STRING, enum: ["Easy", "Medium", "Hard"] },
+                  topic: { type: Type.STRING },
+                  sampleAnswer: { type: Type.STRING },
+                  followUpQuestions: { type: Type.ARRAY, items: { type: Type.STRING } }
+                },
+                required: ["id", "type", "question", "difficulty", "topic"]
+              }
+            }
+          },
+          required: ["questions"]
+        }
+      }
+    });
+
+    res.json(JSON.parse(response.text.trim()));
+  } catch (err: any) {
+    console.error("Company questions error:", err);
+    res.status(500).json({ error: err.message || "Failed to generate company questions." });
+  }
+});
+
+// Generate practice plan
+app.post("/api/practice-plan/generate", async (req, res) => {
+  const { targetRole, targetCompany, timeline, avgScore, sessionCount } = req.body;
+  if (!targetRole) return res.status(400).json({ error: "targetRole is required." });
+
+  try {
+    const ai = getGeminiClient();
+    const { Type } = await import("@google/genai");
+    const weeks = Math.min(12, Math.max(2, Number(timeline) || 4));
+    const readiness = Math.min(85, Math.round((Number(avgScore) || 0) * 10 + (sessionCount > 0 ? 10 : 0)));
+    const readyDate = new Date();
+    readyDate.setDate(readyDate.getDate() + weeks * 7);
+
+    const prompt = `Create a ${weeks}-week personalized interview practice plan for a "${targetRole}" role${targetCompany ? ` at ${targetCompany}` : ""}.
+Current readiness score: ${readiness}/100. Sessions completed: ${sessionCount || 0}.
+Provide weekly goals with specific tasks, estimated hours, and priority topics.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            weeklyGoals: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  week: { type: Type.INTEGER },
+                  focus: { type: Type.STRING },
+                  tasks: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  estimatedHours: { type: Type.INTEGER }
+                },
+                required: ["week", "focus", "tasks", "estimatedHours"]
+              }
+            },
+            priorityTopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+            recommendedChallenges: { type: Type.ARRAY, items: { type: Type.STRING } },
+          },
+          required: ["weeklyGoals", "priorityTopics", "recommendedChallenges"]
+        }
+      }
+    });
+
+    const planData = JSON.parse(response.text.trim());
+    res.json({
+      id: `plan-${Date.now()}`,
+      userId: "",
+      generatedAt: new Date().toISOString(),
+      targetRole,
+      targetCompany: targetCompany || undefined,
+      readinessScore: readiness,
+      estimatedReadyDate: readyDate.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
+      ...planData
+    });
+  } catch (err: any) {
+    console.error("Practice plan error:", err);
+    res.status(500).json({ error: err.message || "Failed to generate practice plan." });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────
+//  EXISTING DOWNLOAD SOURCE ENDPOINT
+// ─────────────────────────────────────────────────────────────
+
 // Provide a single endpoint to download the bundle (e.g., zip or full text archive of files)
 // We will generate a direct download containing App.tsx, server.ts, types.ts etc for candidates to download!
 app.get("/api/download-source", (req, res) => {

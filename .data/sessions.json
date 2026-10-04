@@ -1,5 +1,43 @@
 [
   {
+    "id": "session-1791090251395",
+    "candidateName": "zubiii",
+    "candidateEmail": "zubiii@gmail.com",
+    "challengeId": "challenge-1",
+    "challengeTitle": "Reverse a Linked List",
+    "challengeDescription": "Given the head of a singly linked list, reverse the list, and return the reversed list.\n\nExample 1:\nInput: head = [1,2,3,4,5]\nOutput: [5,4,3,2,1]\n\nConstraints:\n- The number of nodes in the list is the range [0, 5000].\n- -5000 <= Node.val <= 5000",
+    "role": "Backend Engineer",
+    "language": "typescript",
+    "difficulty": "Medium",
+    "status": "ongoing",
+    "currentPhase": "INTRODUCTION",
+    "currentCode": "/**\n * Definition for singly-linked list.\n * class ListNode {\n *     val: number\n *     next: ListNode | null\n *     constructor(val?: number, next?: ListNode | null) {\n *         this.val = (val===undefined ? 0 : val)\n *         this.next = (next===undefined ? null : next)\n *     }\n * }\n */\n\nfunction reverseList(head: ListNode | null): ListNode | null {\n    // Write your code here\n    return null;\n}",
+    "startedAt": "2026-10-04T05:04:11.395Z",
+    "chatHistory": [
+      {
+        "id": "msg-init",
+        "sender": "system",
+        "text": "Screening started for zubiii (Backend Engineer). Challenge: \"Reverse a Linked List\"",
+        "timestamp": "2026-10-04T05:04:11.395Z",
+        "phase": "INTRODUCTION"
+      },
+      {
+        "id": "msg-agent-greet",
+        "sender": "agent",
+        "text": "Hello zubiii! Welcome to your technical screening today. I will be your interviewer. We are evaluating your problem-solving process and coding skills. Today, we'll work on a problem called \"Reverse a Linked List\". Take a moment to read the description in your editor workspace. To start, how would you describe your initial understanding of this problem, and are there any clarifying questions you would like to ask before writing any code?",
+        "timestamp": "2026-10-04T05:04:11.395Z",
+        "phase": "INTRODUCTION"
+      }
+    ],
+    "codeHistory": [
+      {
+        "code": "/**\n * Definition for singly-linked list.\n * class ListNode {\n *     val: number\n *     next: ListNode | null\n *     constructor(val?: number, next?: ListNode | null) {\n *         this.val = (val===undefined ? 0 : val)\n *         this.next = (next===undefined ? null : next)\n *     }\n * }\n */\n\nfunction reverseList(head: ListNode | null): ListNode | null {\n    // Write your code here\n    return null;\n}",
+        "timestamp": "2026-10-04T05:04:11.395Z",
+        "phase": "INTRODUCTION"
+      }
+    ]
+  },
+  {
     "id": "session-1791088857820",
     "candidateName": "zubiii",
     "candidateEmail": "zubiii@gmail.com",
