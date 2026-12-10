@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { BookOpen, Sparkles, Loader2, AlertTriangle, ChevronDown, ChevronUp, Target } from "lucide-react";
 import type { PracticePlan, InterviewSession } from "../types";
+import { apiFetch } from "../api";
 
 interface PracticePlanPageProps {
   currentUser: { name: string; email: string };
@@ -31,7 +32,7 @@ export default function PracticePlanPage({ currentUser, sessions }: PracticePlan
       : 0;
 
     try {
-      const res = await fetch("/api/practice-plan/generate", {
+      const res = await apiFetch("/api/practice-plan/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ targetRole, targetCompany, timeline: Number(timeline), avgScore, sessionCount: completed.length }),
@@ -39,8 +40,8 @@ export default function PracticePlanPage({ currentUser, sessions }: PracticePlan
       if (!res.ok || res.headers.get("content-type")?.includes("text/html")) throw new Error("Backend unavailable");
       const data = await res.json();
       setPlan(data);
-    } catch {
-      setPlan(generateMockPlan(targetRole, targetCompany, Number(timeline), avgScore));
+    } catch (err: any) {
+      setError(err instanceof Error ? err.message : "Failed to generate a practice plan.");
     } finally {
       setIsGenerating(false);
     }
@@ -189,31 +190,3 @@ export default function PracticePlanPage({ currentUser, sessions }: PracticePlan
   );
 }
 
-function generateMockPlan(role: string, company: string, weeks: number, avgScore: number): PracticePlan {
-  const readiness = Math.min(85, Math.round(avgScore * 10 + (avgScore > 0 ? 10 : 0)));
-  const readyWeeks = weeks + Math.max(0, Math.floor((70 - readiness) / 10));
-  const readyDate = new Date();
-  readyDate.setDate(readyDate.getDate() + readyWeeks * 7);
-
-  const allGoals = [
-    { week: 1, focus: "Foundation & Data Structures Review", estimatedHours: 8, tasks: ["Complete 10 Easy LeetCode problems on arrays and strings", "Review Big-O notation and complexity analysis", "Read about hash maps, stacks, and queues", "Complete 2 practice coding interviews (Easy difficulty)"] },
-    { week: 2, focus: "Algorithm Patterns", estimatedHours: 10, tasks: ["Study sliding window and two-pointer techniques", "Complete 8 Medium LeetCode problems", "Practice explaining solutions out loud", "Study binary search applications"] },
-    { week: 3, focus: "Trees, Graphs & Dynamic Programming", estimatedHours: 12, tasks: ["Complete tree traversal problems (BFS, DFS)", "Study graph algorithms (Dijkstra, topological sort)", "Introduction to DP — memoization vs tabulation", "Complete 2 Medium interview simulations"] },
-    { week: 4, focus: "System Design Fundamentals", estimatedHours: 10, tasks: ["Study URL shortener system design", "Learn about caching (Redis, CDN, browser cache)", "Understand load balancing and horizontal scaling", "Practice 1 system design mock interview"] },
-    { week: 5, focus: "Behavioral Interview Preparation", estimatedHours: 7, tasks: ["Write 5 STAR-method stories for key experiences", "Practice 'Tell me about yourself' elevator pitch", "Prepare answers for conflict/teamwork questions", "Complete 1 behavioral mock interview"] },
-    { week: 6, focus: "Advanced Topics & Company-Specific Prep", estimatedHours: 10, tasks: [`Research ${company || role + " companies"}'s engineering blog and tech stack`, "Study distributed systems concepts", "Complete 5 Hard LeetCode problems", "Complete 2 full mock interviews under time pressure"] },
-  ];
-
-  return {
-    id: `plan-${Date.now()}`,
-    userId: "",
-    generatedAt: new Date().toISOString(),
-    targetRole: role,
-    targetCompany: company || undefined,
-    weeklyGoals: allGoals.slice(0, weeks),
-    priorityTopics: ["Data Structures", "Algorithm Design", "System Design", "Behavioral", ...(company ? [company + " Culture"] : [])],
-    recommendedChallenges: ["Reverse a Linked List", "LRU Cache", "Merge Intervals", "Implement Debounce"],
-    readinessScore: readiness,
-    estimatedReadyDate: readyDate.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
-  };
-}

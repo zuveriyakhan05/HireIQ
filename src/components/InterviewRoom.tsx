@@ -9,6 +9,7 @@ import Logo from "./Logo";
 import { InterviewPhase, InterviewSession, ChatMessage, InterviewEvaluation } from "../types";
 import VoiceVisualizer from "./VoiceVisualizer";
 import CodeEditor from "./CodeEditor";
+import { apiFetch } from "../api";
 
 interface InterviewRoomProps {
   session: InterviewSession;
@@ -132,7 +133,7 @@ export default function InterviewRoom({
 
   const updateCodeOnServer = async (code: string) => {
     try {
-      await fetch(`/api/sessions/${session.id}/code`, {
+      await apiFetch(`/api/sessions/${session.id}/code`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code, phase: session.currentPhase }),
@@ -252,14 +253,14 @@ export default function InterviewRoom({
     }
 
     try {
-      const response = await fetch("/api/interview/converse", {
+      const response = await apiFetch("/api/interview/converse", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: session.id, candidateSpeech: speechText, currentCode, voiceEnabled: geminiVoiceEnabled }),
       });
       if (!response.ok) throw new Error("Converse endpoint returned non-ok status");
       const data = await response.json();
-      const sessionResponse = await fetch(`/api/sessions/${session.id}`);
+      const sessionResponse = await apiFetch(`/api/sessions/${session.id}`);
       const updatedSession = await sessionResponse.json();
       onSessionUpdated(updatedSession);
       setIsProcessing(false);
@@ -340,7 +341,7 @@ export default function InterviewRoom({
 
     try {
       await updateCodeOnServer(currentCode);
-      const response = await fetch(`/api/interview/${session.id}/evaluate`, { method: "POST" });
+      const response = await apiFetch(`/api/interview/${session.id}/evaluate`, { method: "POST" });
       if (response.ok && !response.headers.get("content-type")?.includes("text/html")) {
         onEvaluationCompleted(await response.json());
       } else {

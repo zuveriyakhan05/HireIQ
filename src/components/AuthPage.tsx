@@ -8,55 +8,6 @@ import { Users, Terminal, Eye, EyeOff, Loader2 } from "lucide-react";
 import type { User, UserRole } from "../types";
 import Logo from "./Logo";
 
-// ---------- offline client-side auth store ----------
-// Used when the Express backend is unavailable (static / Vite-only deployments).
-
-interface StoredUser extends User {
-  passwordHash: string; // plain-text stored only in localStorage — dev/demo only
-}
-
-function localUsers(): StoredUser[] {
-  try {
-    return JSON.parse(localStorage.getItem("local_users") ?? "[]");
-  } catch {
-    return [];
-  }
-}
-
-function saveLocalUsers(users: StoredUser[]) {
-  localStorage.setItem("local_users", JSON.stringify(users));
-}
-
-function localRegister(name: string, email: string, password: string, role: UserRole): { user: User; token: string } | { error: string } {
-  const users = localUsers();
-  if (users.find((u) => u.email.toLowerCase() === email.toLowerCase())) {
-    return { error: "An account with that email already exists." };
-  }
-  const user: StoredUser = {
-    id: `local-${Date.now()}`,
-    name,
-    email: email.toLowerCase(),
-    role,
-    createdAt: new Date().toISOString(),
-    passwordHash: password, // demo only — never do this in production
-  };
-  saveLocalUsers([...users, user]);
-  const token = `local.${btoa(JSON.stringify({ id: user.id, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 }))}`;
-  const { passwordHash: _ph, ...publicUser } = user;
-  return { user: publicUser, token };
-}
-
-function localLogin(email: string, password: string): { user: User; token: string } | { error: string } {
-  const users = localUsers();
-  const user = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
-  if (!user || user.passwordHash !== password) {
-    return { error: "Invalid email or password." };
-  }
-  const token = `local.${btoa(JSON.stringify({ id: user.id, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 }))}`;
-  const { passwordHash: _ph, ...publicUser } = user;
-  return { user: publicUser, token };
-}
-
 interface AuthPageProps {
   onAuthSuccess: (user: User, token: string) => void;
 }
@@ -98,8 +49,8 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
       setError("Name is required when registering.");
       return;
     }
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    if (password.length < 12) {
+      setError("Password must be at least 12 characters.");
       return;
     }
 
@@ -112,42 +63,16 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
         body.role = role;
       }
 
-      let usedOffline = false;
       let data: { user?: User; token?: string; error?: string } = {};
-
-      try {
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-
-        // If backend returns HTML (e.g. Vite 404) fall through to offline mode
-        if (!res.ok || res.headers.get("content-type")?.includes("text/html")) {
-          usedOffline = true;
-        } else {
-          data = await res.json();
-          if (!res.ok) {
-            setError(data.error ?? "Authentication failed. Please try again.");
-            return;
-          }
-        }
-      } catch {
-        usedOffline = true;
-      }
-
-      if (usedOffline) {
-        // Offline / static deployment — use localStorage-backed auth
-        const result =
-          tab === "register"
-            ? localRegister(name.trim(), email.trim(), password, role)
-            : localLogin(email.trim(), password);
-
-        if ("error" in result) {
-          setError(result.error);
-          return;
-        }
-        data = result;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Authentication failed. Please try again.");
+        return;
       }
 
       if (!data.token || !data.user) {
@@ -158,6 +83,8 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
       // Persist token in localStorage for session persistence
       localStorage.setItem("auth_token", data.token);
       onAuthSuccess(data.user, data.token);
+    } catch {
+      setError("Unable to reach the server. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -313,7 +240,7 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min. 6 characters"
+                    placeholder="Min. 12 characters"
                     autoComplete={tab === "login" ? "current-password" : "new-password"}
                     required
                     className="w-full rounded-2xl px-4 py-3 pr-11 text-sm outline-none transition-all"

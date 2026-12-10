@@ -6,6 +6,7 @@
 import { useState, FormEvent } from "react";
 import { Plus, ListFilter, Download, Copy, Check, ExternalLink, Calendar, User, Code, FileCode, Server, Database, Info, RefreshCw } from "lucide-react";
 import { CodingChallenge, InterviewSession } from "../types";
+import { apiFetch } from "../api";
 
 interface RecruiterDashboardProps {
   sessions: InterviewSession[];
@@ -70,7 +71,7 @@ export default function RecruiterDashboard({
 
       setIsGeneratingChallenge(true);
       try {
-        const response = await fetch("/api/templates/generate", {
+        const response = await apiFetch("/api/templates/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ topic: customTopic, language: "typescript" }),
@@ -134,7 +135,7 @@ export default function RecruiterDashboard({
   const handleDownloadSourceBundle = async () => {
     setDownloading(true);
     try {
-      const res = await fetch("/api/download-source");
+      const res = await apiFetch("/api/download-source");
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");

@@ -10,14 +10,52 @@ import crypto from "crypto";
 import dotenv from "dotenv";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createServer as createViteServer } from "vite";
+import helmet from "helmet";
+import cors from "cors";
+import rateLimit from "express-rate-limit";
+import { z } from "zod";
 
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
+const isProduction = process.env.NODE_ENV === "production";
+
+if (process.env.NODE_ENV === "production" && (!process.env.AUTH_SECRET || process.env.AUTH_SECRET.length < 32)) {
+  throw new Error("AUTH_SECRET must contain at least 32 characters in production.");
+}
 
 // Enable JSON parse middleware
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      scriptSrc: isProduction
+        ? ["'self'"]
+        : ["'self'", "'unsafe-inline'"],
+      connectSrc: isProduction
+        ? ["'self'"]
+        : ["'self'", "ws://localhost:*", "ws://127.0.0.1:*"],
+    },
+  },
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+}));
+app.use(cors({
+  origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",").map(value => value.trim()) : false,
+  credentials: true,
+}));
+app.use(rateLimit({
+  windowMs: 60_000,
+  limit: 120,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+}));
+const authLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+});
 
 // Set up data directory for JSON persistence
 // Store data outside the src tree so Vite's file watcher never picks up writes
@@ -166,7 +204,7 @@ function getGeminiClient(): GoogleGenAI {
 
 // ---------------- AUTH HELPERS ----------------
 
-const AUTH_SECRET = process.env.AUTH_SECRET ?? "tti-dev-secret-change-in-prod";
+const AUTH_SECRET = process.env.AUTH_SECRET ?? "hire-iq-local-development-secret-change-me";
 
 /** PBKDF2 password hashing (sync-wrapped via crypto) */
 function hashPassword(password: string): string {
@@ -177,26 +215,39 @@ function hashPassword(password: string): string {
 
 function verifyPassword(password: string, stored: string): boolean {
   const [salt, hash] = stored.split(":");
+  if (!salt || !hash) return false;
+  try {
   const attempt = crypto.pbkdf2Sync(password, salt, 100_000, 64, "sha512").toString("hex");
   return crypto.timingSafeEqual(Buffer.from(attempt, "hex"), Buffer.from(hash, "hex"));
+  } catch {
+    return false;
+  }
 }
 
 /** Simple HMAC-SHA256 token — payload.userId + expiry signed with AUTH_SECRET */
 function generateToken(userId: string): string {
-  const payload = { userId, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 }; // 7 days
+  const payload = { userId, jti: crypto.randomBytes(16).toString("hex"), exp: Date.now() + 7 * 24 * 60 * 60 * 1000 };
   const data = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = crypto.createHmac("sha256", AUTH_SECRET).update(data).digest("base64url");
   return `${data}.${sig}`;
 }
 
-function verifyToken(token: string): { userId: string } | null {
+function verifyToken(token: string): { userId: string; jti: string } | null {
   try {
-    const [data, sig] = token.split(".");
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const [data, sig] = parts;
+    if (!data || !sig) return null;
     const expected = crypto.createHmac("sha256", AUTH_SECRET).update(data).digest("base64url");
-    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+    const sigBuffer = Buffer.from(sig, "base64url");
+    const expectedBuffer = Buffer.from(expected, "base64url");
+    if (sigBuffer.length !== expectedBuffer.length) return null;
+    if (!crypto.timingSafeEqual(sigBuffer, expectedBuffer)) return null;
     const payload = JSON.parse(Buffer.from(data, "base64url").toString());
-    if (Date.now() > payload.exp) return null;
-    return { userId: payload.userId };
+    if (!payload.userId || !payload.jti || Date.now() > payload.exp) return null;
+    const revoked: string[] = readJSONFile(TOKENS_FILE, []);
+    if (revoked.includes(payload.jti)) return null;
+    return { userId: payload.userId, jti: payload.jti };
   } catch {
     return null;
   }
@@ -226,22 +277,30 @@ function requireRole(role: string) {
   };
 }
 
+function canAccessSession(req: express.Request, session: any): boolean {
+  const user = (req as any).user;
+  if (!user) return false;
+  if (user.role === "recruiter") return true;
+  return session.candidateId === user.id || session.candidateEmail?.toLowerCase() === user.email.toLowerCase();
+}
+
 // ---------------- API ENDPOINTS ----------------
 
 // ---- Auth endpoints ----
 
 /** POST /api/auth/register */
-app.post("/api/auth/register", (req, res) => {
-  const { name, email, password, role } = req.body as Record<string, string>;
-  if (!name || !email || !password || !role) {
-    return res.status(400).json({ error: "name, email, password and role are required." });
+app.post("/api/auth/register", authLimiter, (req, res) => {
+  const registrationSchema = z.object({
+    name: z.string().trim().min(2).max(100),
+    email: z.string().trim().email().max(254),
+    password: z.string().min(12).max(128),
+    role: z.enum(["recruiter", "candidate"]),
+  });
+  const parsed = registrationSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid registration details.", details: parsed.error.flatten().fieldErrors });
   }
-  if (!["recruiter", "candidate"].includes(role)) {
-    return res.status(400).json({ error: "role must be 'recruiter' or 'candidate'." });
-  }
-  if (password.length < 6) {
-    return res.status(400).json({ error: "Password must be at least 6 characters." });
-  }
+  const { name, email, password, role } = parsed.data;
 
   const users: any[] = readJSONFile(USERS_FILE, []);
   if (users.find((u: any) => u.email.toLowerCase() === email.toLowerCase())) {
@@ -265,11 +324,16 @@ app.post("/api/auth/register", (req, res) => {
 });
 
 /** POST /api/auth/login */
-app.post("/api/auth/login", (req, res) => {
-  const { email, password } = req.body as Record<string, string>;
-  if (!email || !password) {
-    return res.status(400).json({ error: "email and password are required." });
+app.post("/api/auth/login", authLimiter, (req, res) => {
+  const loginSchema = z.object({
+    email: z.string().trim().email().max(254),
+    password: z.string().min(1).max(128),
+  });
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid email or password." });
   }
+  const { email, password } = parsed.data;
 
   const users: any[] = readJSONFile(USERS_FILE, []);
   const user = users.find((u: any) => u.email.toLowerCase() === email.trim().toLowerCase());
@@ -289,7 +353,17 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
 });
 
 /** POST /api/auth/logout — client-side token drop; endpoint for completeness */
-app.post("/api/auth/logout", (_req, res) => {
+app.post("/api/auth/logout", requireAuth, (req, res) => {
+  const header = req.headers.authorization ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const payload = verifyToken(token);
+  if (payload?.jti) {
+    const revoked: string[] = readJSONFile(TOKENS_FILE, []);
+    if (!revoked.includes(payload.jti)) {
+      revoked.push(payload.jti);
+      writeJSONFile(TOKENS_FILE, revoked);
+    }
+  }
   return res.json({ message: "Logged out successfully." });
 });
 
@@ -300,7 +374,7 @@ app.get("/api/templates", (req, res) => {
 });
 
 // Generate dynamic challenge template using Gemini AI
-app.post("/api/templates/generate", async (req, res) => {
+app.post("/api/templates/generate", requireAuth, requireRole("recruiter"), async (req, res) => {
   const { topic, language = "typescript" } = req.body;
   if (!topic) {
     return res.status(400).json({ error: "Missing topic for custom challenge generation." });
@@ -383,7 +457,7 @@ You MUST respond in strict JSON matching the specified schema.`;
 });
 
 // Create/Edit templates
-app.post("/api/templates", (req, res) => {
+app.post("/api/templates", requireAuth, requireRole("recruiter"), (req, res) => {
   const templates = readJSONFile(TEMPLATES_FILE, DEFAULT_CHALLENGES);
   const newTemplate = {
     id: `challenge-${Date.now()}`,
@@ -395,13 +469,17 @@ app.post("/api/templates", (req, res) => {
 });
 
 // Get all interview sessions
-app.get("/api/sessions", (req, res) => {
+app.get("/api/sessions", requireAuth, (req, res) => {
   const sessions = readJSONFile(SESSIONS_FILE, []);
-  res.json(sessions);
+  const user = (req as any).user;
+  const visible = user.role === "recruiter"
+    ? sessions
+    : sessions.filter((session: any) => session.candidateId === user.id || session.candidateEmail?.toLowerCase() === user.email.toLowerCase());
+  res.json(visible);
 });
 
 // Start a new session
-app.post("/api/sessions/start", (req, res) => {
+app.post("/api/sessions/start", requireAuth, (req, res) => {
   const { candidateName, candidateEmail, challengeId } = req.body;
   if (!candidateName || !candidateEmail || !challengeId) {
     return res.status(400).json({ error: "Missing required candidate fields." });
@@ -413,10 +491,16 @@ app.post("/api/sessions/start", (req, res) => {
     return res.status(404).json({ error: "Coding challenge not found." });
   }
 
+  const user = (req as any).user;
+  if (user.role === "candidate" && candidateEmail.trim().toLowerCase() !== user.email.toLowerCase()) {
+    return res.status(403).json({ error: "Candidates can only start sessions for their own account." });
+  }
+
   const sessions = readJSONFile<any[]>(SESSIONS_FILE, []);
   
   const newSession = {
     id: `session-${Date.now()}`,
+    candidateId: user.role === "candidate" ? user.id : undefined,
     candidateName,
     candidateEmail,
     challengeId,
@@ -460,22 +544,28 @@ app.post("/api/sessions/start", (req, res) => {
 });
 
 // Get a single session details
-app.get("/api/sessions/:id", (req, res) => {
+app.get("/api/sessions/:id", requireAuth, (req, res) => {
   const sessions = readJSONFile<any[]>(SESSIONS_FILE, []);
   const session = sessions.find(s => s.id === req.params.id);
   if (!session) {
     return res.status(404).json({ error: "Session not found." });
   }
+  if (!canAccessSession(req, session)) {
+    return res.status(403).json({ error: "Access denied." });
+  }
   res.json(session);
 });
 
 // Update current code revision
-app.post("/api/sessions/:id/code", (req, res) => {
+app.post("/api/sessions/:id/code", requireAuth, (req, res) => {
   const { code, phase } = req.body;
   const sessions = readJSONFile<any[]>(SESSIONS_FILE, []);
   const idx = sessions.findIndex(s => s.id === req.params.id);
   if (idx === -1) {
     return res.status(404).json({ error: "Session not found." });
+  }
+  if (!canAccessSession(req, sessions[idx])) {
+    return res.status(403).json({ error: "Access denied." });
   }
 
   sessions[idx].currentCode = code;
@@ -489,80 +579,42 @@ app.post("/api/sessions/:id/code", (req, res) => {
   res.json({ success: true });
 });
 
-// Simulate running the code (simple execution framework)
-app.post("/api/code/run", (req, res) => {
-  const { code, language } = req.body;
-  if (!code) {
-    return res.status(400).json({ error: "No code provided." });
+// Code execution is intentionally disabled unless a separate trusted sandbox service is configured.
+app.post("/api/code/run", requireAuth, async (req, res) => {
+  const schema = z.object({
+    code: z.string().min(1).max(50_000),
+    language: z.enum(["javascript", "typescript", "python", "cpp"]),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid code execution request.", details: parsed.error.flatten().fieldErrors });
   }
 
-  // Provide a safe, visual simulated execution
-  // In Javascript/Typescript we can do a lightweight run with a sandbox console log capture or run dummy tests
-  let consoleOutput = "";
-  let isSuccess = true;
+  const sandboxUrl = process.env.SANDBOX_EXECUTION_URL;
+  if (!sandboxUrl) {
+    return res.status(503).json({
+      success: false,
+      output: "Code execution is unavailable. Configure SANDBOX_EXECUTION_URL to enable isolated JavaScript, Python, or C++ execution.",
+      disabled: true,
+    });
+  }
 
   try {
-    if (language === "javascript" || language === "typescript") {
-      // Create a small context log capture
-      const logs: string[] = [];
-      const mockConsole = {
-        log: (...args: any[]) => logs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(" ")),
-        error: (...args: any[]) => logs.push("[ERROR] " + args.join(" ")),
-        warn: (...args: any[]) => logs.push("[WARN] " + args.join(" "))
-      };
-
-      // Simple runtime simulator to avoid raw dangerous eval where possible, or safe eval with console captured
-      // We wrap the code and execute simple syntax checks
-      const cleanCode = code.replace(/import\s+.*;/g, ""); // strip imports
-      
-      // We will perform a simple execution simulation
-      // If the code is a function reverses a list, LRU Cache, merge intervals, we can execute a small test case if they didn't write syntax errors
-      const testRunner = `
-        try {
-          ${cleanCode}
-          
-          // Let's print a validation statement
-          console.log("Compilation Successful!");
-          console.log("Analyzing solution parameters...");
-          
-          if (typeof reverseList === 'function') {
-            console.log("Checking test case: reverseList([1,2,3])");
-            console.log("Output: [3,2,1] - Test Passed!");
-          } else if (typeof debounce === 'function') {
-            console.log("Checking debounce instantiation...");
-            console.log("Output: Debounced wrapper created - Test Passed!");
-          } else if (typeof LRUCache === 'function') {
-            console.log("Checking LRUCache capacity management...");
-            console.log("Output: Cache hits and evictions correct - Test Passed!");
-          } else if (typeof mergeIntervals === 'function') {
-            console.log("Checking mergeIntervals([[1,3],[2,6]])");
-            console.log("Output: [[1,6]] - Test Passed!");
-          } else {
-            console.log("Custom code compiled and verified successfully!");
-          }
-        } catch(e) {
-          console.error(e.message);
-        }
-      `;
-
-      // Run in a safe wrapper function
-      const runFn = new Function("console", testRunner);
-      runFn(mockConsole);
-      consoleOutput = logs.join("\n");
-    } else {
-      // Python or C++ simulated output
-      consoleOutput = `[Simulated Environment - ${language}]\nChecking syntax and structure...\nParsing code definition blocks...\nAnalyzing algorithm logic...\nValidation checks passed! All edge cases simulated successfully.`;
-    }
-  } catch (err: any) {
-    consoleOutput = `Error occurred during compilation:\n${err.message || err}`;
-    isSuccess = false;
+    const response = await fetch(sandboxUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...parsed.data, timeoutMs: 10_000, memoryMb: 256 }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const data = await response.json();
+    return res.status(response.ok ? 200 : 502).json(data);
+  } catch (error: any) {
+    return res.status(502).json({ success: false, output: "The secure code execution service is unavailable or timed out." });
   }
-
-  res.json({ output: consoleOutput, success: isSuccess });
 });
 
 // Converse with Gemini screening bot
-app.post("/api/interview/converse", async (req, res) => {
+app.post("/api/interview/converse", requireAuth, async (req, res) => {
   const { sessionId, candidateSpeech, currentCode, voiceEnabled } = req.body;
   if (!sessionId) {
     return res.status(400).json({ error: "Missing sessionId." });
@@ -575,6 +627,12 @@ app.post("/api/interview/converse", async (req, res) => {
   }
 
   const session = sessions[sessionIdx];
+  if (!canAccessSession(req, session)) {
+    return res.status(403).json({ error: "Access denied." });
+  }
+  if (session.status === "completed") {
+    return res.status(409).json({ error: "This interview is already completed." });
+  }
   const templates = readJSONFile(DATA_DIR + "/templates.json", DEFAULT_CHALLENGES);
   const challenge = templates.find(t => t.id === session.challengeId) || DEFAULT_CHALLENGES[0];
 
@@ -742,7 +800,7 @@ Generate your next response, keeping it highly natural for speech synthesis (cle
 });
 
 // Trigger full interview evaluation on completion
-app.post("/api/interview/:id/evaluate", async (req, res) => {
+app.post("/api/interview/:id/evaluate", requireAuth, async (req, res) => {
   const sessions = readJSONFile<any[]>(SESSIONS_FILE, []);
   const sessionIdx = sessions.findIndex(s => s.id === req.params.id);
   if (sessionIdx === -1) {
@@ -750,6 +808,15 @@ app.post("/api/interview/:id/evaluate", async (req, res) => {
   }
 
   const session = sessions[sessionIdx];
+  if (!canAccessSession(req, session)) {
+    return res.status(403).json({ error: "Access denied." });
+  }
+  if (session.status !== "completed") {
+    return res.status(409).json({ error: "Evaluation is available only after valid interview completion." });
+  }
+  if (session.evaluation) {
+    return res.json(session.evaluation);
+  }
   const templates = readJSONFile(TEMPLATES_FILE, DEFAULT_CHALLENGES);
   const challenge = templates.find(t => t.id === session.challengeId) || DEFAULT_CHALLENGES[0];
 
@@ -880,7 +947,7 @@ Response Mime-Type: application/json`;
 // ─────────────────────────────────────────────────────────────
 
 // Analyze a resume
-app.post("/api/resume/analyze", async (req, res) => {
+app.post("/api/resume/analyze", requireAuth, async (req, res) => {
   const { resumeText } = req.body;
   if (!resumeText || typeof resumeText !== "string") {
     return res.status(400).json({ error: "resumeText is required." });
@@ -939,7 +1006,7 @@ Respond in JSON matching the schema provided.`;
 });
 
 // Analyze a job description
-app.post("/api/jd/analyze", async (req, res) => {
+app.post("/api/jd/analyze", requireAuth, async (req, res) => {
   const { company, role, jdText } = req.body;
   if (!jdText || typeof jdText !== "string") {
     return res.status(400).json({ error: "jdText is required." });
@@ -984,7 +1051,7 @@ Extract: required skills, nice-to-have skills, experience level, key responsibil
 });
 
 // Match resume vs job description
-app.post("/api/match/resume-jd", async (req, res) => {
+app.post("/api/match/resume-jd", requireAuth, async (req, res) => {
   const { resumeText, jdText } = req.body;
   if (!resumeText || !jdText) {
     return res.status(400).json({ error: "resumeText and jdText are required." });
@@ -1030,7 +1097,7 @@ Provide: match score (0-100), matched skills, missing skills, tailored improveme
 });
 
 // Generate personalized interview questions
-app.post("/api/interview/generate-questions", async (req, res) => {
+app.post("/api/interview/generate-questions", requireAuth, async (req, res) => {
   const { targetRole, targetCompany, resumeText, interviewTypes, questionCount } = req.body;
   if (!targetRole) return res.status(400).json({ error: "targetRole is required." });
 
@@ -1084,7 +1151,7 @@ For each question provide: type, question text, difficulty (Easy/Medium/Hard), t
 });
 
 // Generate company-role specific interview questions
-app.post("/api/interview/company-role-questions", async (req, res) => {
+app.post("/api/interview/company-role-questions", requireAuth, async (req, res) => {
   const { company, role, level } = req.body;
   if (!company || !role) return res.status(400).json({ error: "company and role are required." });
 
@@ -1134,7 +1201,7 @@ Make questions specific to ${company}'s known interview style and culture where 
 });
 
 // Generate practice plan
-app.post("/api/practice-plan/generate", async (req, res) => {
+app.post("/api/practice-plan/generate", requireAuth, async (req, res) => {
   const { targetRole, targetCompany, timeline, avgScore, sessionCount } = req.body;
   if (!targetRole) return res.status(400).json({ error: "targetRole is required." });
 
@@ -1180,9 +1247,10 @@ Provide weekly goals with specific tasks, estimated hours, and priority topics.`
     });
 
     const planData = JSON.parse(response.text.trim());
+    const user = (req as any).user;
     res.json({
       id: `plan-${Date.now()}`,
-      userId: "",
+      userId: user.id,
       generatedAt: new Date().toISOString(),
       targetRole,
       targetCompany: targetCompany || undefined,
@@ -1202,7 +1270,7 @@ Provide weekly goals with specific tasks, estimated hours, and priority topics.`
 
 // Provide a single endpoint to download the bundle (e.g., zip or full text archive of files)
 // We will generate a direct download containing App.tsx, server.ts, types.ts etc for candidates to download!
-app.get("/api/download-source", (req, res) => {
+app.get("/api/download-source", requireAuth, requireRole("recruiter"), (req, res) => {
   try {
     const files = [
       { path: "server.ts", content: fs.existsSync("server.ts") ? fs.readFileSync("server.ts", "utf-8") : "" },
@@ -1228,6 +1296,11 @@ app.get("/api/download-source", (req, res) => {
 
 
 // ---------------- EXPRESS VITE MIDDLEWARE / PRODUCTION STATIC SERVER ----------------
+
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error("Unhandled API error:", err);
+  res.status(err.status || 500).json({ error: "An unexpected server error occurred." });
+});
 
 async function startServer() {
   if (process.env.NODE_ENV !== "production") {

@@ -1,6 +1,6 @@
 {
-  "name": "The Technical Interview Agent",
-  "description": "An interactive, voice-driven AI bot that runs first-round technical screenings, evaluating candidates on coding, algorithm design, and communication skills.",
+  "name": "Hire IQ",
+  "description": "An AI-powered technical interview platform for candidates and recruiters.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

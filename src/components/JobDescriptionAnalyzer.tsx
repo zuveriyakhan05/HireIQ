@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Briefcase, Sparkles, Loader2, AlertTriangle, RotateCcw, CheckCircle, Tag } from "lucide-react";
 import type { JDAnalysis } from "../types";
+import { apiFetch } from "../api";
 
 export default function JobDescriptionAnalyzer() {
   const [company, setCompany] = useState("");
@@ -23,7 +24,7 @@ export default function JobDescriptionAnalyzer() {
     setAnalysis(null);
 
     try {
-      const res = await fetch("/api/jd/analyze", {
+      const res = await apiFetch("/api/jd/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ company, role, jdText }),

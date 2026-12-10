@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { GitCompare, Sparkles, Loader2, CheckCircle, AlertTriangle, RotateCcw, TrendingUp } from "lucide-react";
+import { apiFetch } from "../api";
 
 interface MatchResult {
   matchScore: number;
@@ -29,7 +30,7 @@ export default function ResumeJDMatch() {
     setIsMatching(true); setError(null); setResult(null);
 
     try {
-      const res = await fetch("/api/match/resume-jd", {
+      const res = await apiFetch("/api/match/resume-jd", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resumeText, jdText }),

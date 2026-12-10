@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { FileText, Upload, Sparkles, Loader2, CheckCircle, AlertTriangle, ArrowRight, RotateCcw } from "lucide-react";
 import type { ResumeAnalysis } from "../types";
+import { apiFetch } from "../api";
 
 export default function ResumeAnalyzer() {
   const [resumeText, setResumeText] = useState("");
@@ -33,7 +34,7 @@ export default function ResumeAnalyzer() {
     setAnalysis(null);
 
     try {
-      const res = await fetch("/api/resume/analyze", {
+      const res = await apiFetch("/api/resume/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resumeText }),

@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Wand2, Sparkles, Loader2, AlertTriangle, ChevronDown, ChevronUp, Mic, Code2 } from "lucide-react";
 import type { GeneratedQuestion } from "../types";
+import { apiFetch } from "../api";
 
 export default function PersonalizedInterviewGenerator() {
   const [targetRole, setTargetRole] = useState("");
@@ -33,7 +34,7 @@ export default function PersonalizedInterviewGenerator() {
     setIsGenerating(true); setError(null); setQuestions([]);
 
     try {
-      const res = await fetch("/api/interview/generate-questions", {
+      const res = await apiFetch("/api/interview/generate-questions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ targetRole, targetCompany, resumeText, interviewTypes, questionCount }),

@@ -5,6 +5,7 @@
 
 import { useState, useRef, KeyboardEvent } from "react";
 import { Play, RotateCcw, AlertCircle, CheckCircle, Terminal } from "lucide-react";
+import { apiFetch } from "../api";
 
 interface CodeEditorProps {
   code: string;
@@ -50,7 +51,7 @@ export default function CodeEditor({
     setTerminalOutput("Compiling and running…");
     setRunSuccess(null);
     try {
-      const response = await fetch("/api/code/run", {
+      const response = await apiFetch("/api/code/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code, language }),

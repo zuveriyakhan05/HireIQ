@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Building2, Sparkles, Loader2, AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
 import type { GeneratedQuestion } from "../types";
+import { apiFetch } from "../api";
 
 const COMPANIES = ["Google", "Meta", "Amazon", "Apple", "Microsoft", "Netflix", "Stripe", "Airbnb", "Uber", "LinkedIn", "Twitter/X", "Shopify", "Other"];
 const ROLES = ["Software Engineer", "Senior Software Engineer", "Frontend Engineer", "Backend Engineer", "Full-Stack Engineer", "Data Engineer", "ML Engineer", "DevOps / SRE", "Engineering Manager", "Tech Lead"];
@@ -27,7 +28,7 @@ export default function CompanyRoleInterview() {
     setIsGenerating(true); setError(null); setQuestions([]);
 
     try {
-      const res = await fetch("/api/interview/company-role-questions", {
+      const res = await apiFetch("/api/interview/company-role-questions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ company: effectiveCompany, role, level }),

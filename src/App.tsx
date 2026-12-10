@@ -35,6 +35,7 @@ import AIReadinessScorePage from "./components/AIReadinessScore";
 import PracticePlanPage from "./components/PracticePlanPage";
 import CompanyRoleInterview from "./components/CompanyRoleInterview";
 import AIInterviewReport from "./components/AIInterviewReport";
+import { apiFetch } from "./api";
 
 import { CodingChallenge, InterviewSession, InterviewPhase, User } from "./types";
 
@@ -60,28 +61,8 @@ function AppCore() {
       return;
     }
 
-    // Local (offline) tokens
-    if (storedToken.startsWith("local.")) {
-      try {
-        const payload = JSON.parse(atob(storedToken.slice(6)));
-        if (Date.now() > payload.exp) throw new Error("expired");
-        const users: Array<{ id: string; passwordHash: string; [k: string]: unknown }> =
-          JSON.parse(localStorage.getItem("local_users") ?? "[]");
-        const stored = users.find((u) => u.id === payload.id);
-        if (!stored) throw new Error("not found");
-        const { passwordHash: _ph, ...publicUser } = stored;
-        setCurrentUser(publicUser as unknown as User);
-        setAuthToken(storedToken);
-      } catch {
-        localStorage.removeItem("auth_token");
-      } finally {
-        setIsLoading(false);
-      }
-      return;
-    }
-
     // Server-issued token — validate against the backend
-    fetch("/api/auth/me", {
+    apiFetch("/api/auth/me", {
       headers: { Authorization: `Bearer ${storedToken}` },
     })
       .then((r) => (r.ok && !r.headers.get("content-type")?.includes("text/html") ? r.json() : Promise.reject()))
@@ -102,6 +83,7 @@ function AppCore() {
   };
 
   const handleLogout = () => {
+    void apiFetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     localStorage.removeItem("auth_token");
     setCurrentUser(null);
     setAuthToken(null);
@@ -125,7 +107,7 @@ function AppCore() {
     }];
 
     try {
-      const tRes = await fetch("/api/templates");
+      const tRes = await apiFetch("/api/templates");
       if (!tRes.ok || tRes.headers.get("content-type")?.includes("text/html")) {
         setChallenges(fallback);
         setSessions([]);
@@ -135,7 +117,7 @@ function AppCore() {
       const templates = await tRes.json();
       setChallenges(templates);
 
-      const sRes = await fetch("/api/sessions");
+      const sRes = await apiFetch("/api/sessions");
       let sessionsData: InterviewSession[] = [];
       if (sRes.ok && !sRes.headers.get("content-type")?.includes("text/html")) {
         sessionsData = await sRes.json();
@@ -187,7 +169,7 @@ function AppCore() {
 
   const handleStartSession = async (challengeId: string, name: string, email: string) => {
     try {
-      const response = await fetch("/api/sessions/start", {
+      const response = await apiFetch("/api/sessions/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ candidateName: name, candidateEmail: email, challengeId }),
@@ -198,16 +180,17 @@ function AppCore() {
         navigate("/interview");
         fetchData();
       } else {
-        startSimulatedSession(challengeId, name, email);
+        const data = await response.json().catch(() => ({ error: "Unable to start the interview." }));
+        throw new Error(data.error || "Unable to start the interview.");
       }
-    } catch {
-      startSimulatedSession(challengeId, name, email);
+    } catch (error: any) {
+      alert(error.message || "Unable to start the interview.");
     }
   };
 
   const handleSaveTemplate = async (newChallenge: Omit<CodingChallenge, "id">) => {
     try {
-      const response = await fetch("/api/templates", {
+      const response = await apiFetch("/api/templates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newChallenge),
